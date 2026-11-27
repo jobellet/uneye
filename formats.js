@@ -166,16 +166,18 @@
     return out;
   }
 
-  // a 3-D array (trials x T x channels, or trials x channels x T) -> a 2-D (trials*T x channels) matrix plus a trial-number vector,
-  // so the column explorer (2-D only) can show it; other arrays are kept as they are
+  // a 3-D array -> a 2-D (trials*T x channels) matrix plus a trial-number vector, so the column explorer (2-D only) can show it. The
+  // channel axis is the short one (<= 8), looked for in this order: trials x T x channels, trials x channels x T, channels x trials x T.
+  // Other arrays are kept as they are
   function addNpyVar(vars, key, a) {
-    const sh = a.shape;
-    if (sh.length === 3 && ArrayBuffer.isView(a.data) && (sh[2] <= 8 || sh[1] <= 8)) {
-      const n = sh[0], tAxisLast = !(sh[2] <= 8), T = tAxisLast ? sh[2] : sh[1], C = tAxisLast ? sh[1] : sh[2];
+    const sh = a.shape, cAxis = sh.length === 3 ? [2, 1, 0].find(d => sh[d] <= 8) : undefined;
+    if (cAxis !== undefined && ArrayBuffer.isView(a.data)) {
+      const [nAxis, tAxis] = cAxis === 2 ? [0, 1] : cAxis === 1 ? [0, 2] : [1, 2];
+      const n = sh[nAxis], T = sh[tAxis], C = sh[cAxis], stride = [sh[1] * sh[2], sh[2], 1];
       const out = new Float64Array(n * T * C), trial = new Float64Array(n * T);
       for (let k = 0; k < n; k++) for (let t = 0; t < T; t++) {
         trial[k * T + t] = k + 1;
-        for (let c = 0; c < C; c++) out[(k * T + t) * C + c] = tAxisLast ? a.data[(k * C + c) * T + t] : a.data[(k * T + t) * C + c];
+        for (let c = 0; c < C; c++) out[(k * T + t) * C + c] = a.data[k * stride[nAxis] + t * stride[tAxis] + c * stride[cAxis]];
       }
       vars[key] = { shape: [n * T, C], data: out, isBool: !!a.isBool };
       vars[key + '_trial'] = { shape: [n * T], data: trial };

@@ -135,6 +135,7 @@ $LOCAL_REPO_PLIST
                 <string>hdf</string>
                 <string>mat</string>
                 <string>npz</string>
+                <string>npy</string>
                 <string>csv</string>
                 <string>tsv</string>
                 <string>txt</string>

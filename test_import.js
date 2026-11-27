@@ -282,6 +282,29 @@ const count = (a, f) => { let n = 0; for (let i = 0; i < a.length; i++) if (f(a[
     } catch (e) { failed++; console.log('FAIL sweep threw: ' + (e.stack || e)); }
   } else console.log('skip whole-file sweep: ' + D + ' not found');
 
+  // ------------------------------------------------------------ 3-D .npy: the three accepted layouts give the same trials
+  {
+    const nT = 12, T = 50, C = 3, val = (k, t, c) => 1000 * c + 100 * k + t;
+    const layouts = { 'trials x T x channels': [[nT, T, C], (k, t, c) => [k, t, c]], 'trials x channels x T': [[nT, C, T], (k, t, c) => [k, c, t]],
+                      'channels x trials x T': [[C, nT, T], (k, t, c) => [c, k, t]] };
+    for (const [label, [shape, order]] of Object.entries(layouts)) {
+      const data = new Float64Array(nT * T * C);
+      for (let k = 0; k < nT; k++) for (let t = 0; t < T; t++) for (let c = 0; c < C; c++) {
+        const i = order(k, t, c); data[(i[0] * shape[1] + i[1]) * shape[2] + i[2]] = val(k, t, c);
+      }
+      let head = "{'descr': '<f8', 'fortran_order': False, 'shape': (" + shape.join(', ') + "), }";
+      head += ' '.repeat(63 - (10 + head.length) % 64) + '\n';
+      const file = Buffer.concat([Buffer.from([0x93, 78, 85, 77, 80, 89, 1, 0, head.length & 255, head.length >> 8]), Buffer.from(head, 'latin1'), Buffer.from(data.buffer)]);
+      const tb = I.tablesFromVars(F.readNpy(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), 'eye.npy'), 'eye.npy', 'npz')[0];
+      let good = !!tb && tb.nRows === nT * T && tb.cols.length === C + 1;
+      for (let k = 0; good && k < nT; k++) for (let t = 0; t < T; t++) {
+        for (let c = 0; c < C; c++) if (tb.cols[c].data[k * T + t] !== val(k, t, c)) good = false;
+        if (tb.cols[C].data[k * T + t] !== k + 1) good = false;
+      }
+      ok(good, '.npy ' + label + ': ' + C + ' signal columns and a trial column, every sample in place');
+    }
+  }
+
   if (failed) { console.log('\n' + failed + ' check(s) failed'); process.exit(1); }
   console.log('\nall import checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
