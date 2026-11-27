@@ -63,9 +63,9 @@
   // text exports: one table; MATLAB / numpy / HDF5 files: every group of arrays with the same length is a table
   async function readTables(file, opts) {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    if (['mat', 'npz', 'h5', 'hdf5', 'hdf'].includes(ext)) {
+    if (['mat', 'npz', 'npy', 'h5', 'hdf5', 'hdf'].includes(ext)) {
       const vars = (opts && opts.vars) ? opts.vars : await window.UnEyeFormats.readVarsFile(file.name, await file.arrayBuffer(), opts && opts.h5);
-      return window.UnEyeImport.tablesFromVars(vars, file.name, ext === 'mat' ? 'mat' : ext === 'npz' ? 'npz' : 'h5');
+      return window.UnEyeImport.tablesFromVars(vars, file.name, ext === 'mat' ? 'mat' : (ext === 'npz' || ext === 'npy') ? 'npz' : 'h5');
     }
     return [await window.UnEyeImport.parseFile(file)];
   }

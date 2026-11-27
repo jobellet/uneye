@@ -415,7 +415,7 @@
     // Version of the trainer that produced a saved model. Models saved by earlier versions (random 3-class head:
     // saccades proposed as blinks, test F1 0) are dropped when a session is restored, with the proposals they made.
     const MODEL_VERSION = 2;
-    const APP_BUILD = '2026-10-26a';
+    const APP_BUILD = '2026-11-27a';
 
     function computeRobustSigma(arr, valid) {
         const vals = [];
@@ -3185,7 +3185,7 @@
         const ext = (file.name.split('.').pop() || '').toLowerCase();
         const promise = (async () => {
             try {
-                if (['mat', 'npz', 'h5', 'hdf5', 'hdf'].includes(ext)) {
+                if (['mat', 'npz', 'npy', 'h5', 'hdf5', 'hdf'].includes(ext)) {
                     const buf = await file.arrayBuffer();
                     const vars = await UnEyeFormats.readVarsFile(file.name, buf, loadH5Lib);
                     const info = UnEyeFormats.inspectVars ? UnEyeFormats.inspectVars(vars) : null;
@@ -3199,7 +3199,7 @@
                         }
                         let candidates = info.vars || [];
                         if (!candidates.length && window.UnEyeImport) {
-                            const tables = UnEyeImport.tablesFromVars(vars, file.name, ext === 'mat' ? 'mat' : ext === 'npz' ? 'npz' : 'h5');
+                            const tables = UnEyeImport.tablesFromVars(vars, file.name, ext === 'mat' ? 'mat' : (ext === 'npz' || ext === 'npy') ? 'npz' : 'h5');
                             if (tables && tables[0]) {
                                 const st = UnEyeImport.describeColumns(tables[0]);
                                 const sug = UnEyeImport.suggest(tables[0], st);
@@ -3434,7 +3434,7 @@
         if (!file) return;
         const ext = (file.name.split('.').pop() || '').toLowerCase();
         try {
-            if (['mat', 'npz', 'h5', 'hdf5', 'hdf'].includes(ext)) {
+            if (['mat', 'npz', 'npy', 'h5', 'hdf5', 'hdf'].includes(ext)) {
                 const buf = await file.arrayBuffer();
                 const vars = await UnEyeFormats.readVarsFile(file.name, buf, loadH5Lib);
                 const listed = UnEyeFormats.listLabelVars ? UnEyeFormats.listLabelVars(vars, null) : { vars: [], defaultVar: '' };
@@ -3476,7 +3476,7 @@
             if (ext === 'json') {
                 const text = await labelsFile.text();
                 applyLabelsJson(JSON.parse(text));
-            } else if (['mat', 'npz', 'h5', 'hdf5', 'hdf'].includes(ext)) {
+            } else if (['mat', 'npz', 'npy', 'h5', 'hdf5', 'hdf'].includes(ext)) {
                 const buf = await labelsFile.arrayBuffer();
                 const vars = await UnEyeFormats.readVarsFile(labelsFile.name, buf, loadH5Lib);
                 const listed = UnEyeFormats.listLabelVars ? UnEyeFormats.listLabelVars(vars, state.trials) : { vars: [], defaultVar: '' };
@@ -3586,8 +3586,8 @@
     function handleFile(file) {
         const ext = (file.name.split('.').pop() || '').toLowerCase();
         if (ext === 'json') { loadLabelsFile(file); return; }
-        if (!['csv', 'tsv', 'txt', 'dat', 'arff', 'asc', 'mat', 'npz', 'h5', 'hdf5', 'hdf'].includes(ext)) {
-            alert('Unsupported file type ".' + ext + '". Open a .csv, .tsv, .txt, .arff, .asc, .mat, .npz or .h5 file (or a saved labels .json file).');
+        if (!['csv', 'tsv', 'txt', 'dat', 'arff', 'asc', 'mat', 'npz', 'npy', 'h5', 'hdf5', 'hdf'].includes(ext)) {
+            alert('Unsupported file type ".' + ext + '". Open a .csv, .tsv, .txt, .arff, .asc, .mat, .npz, .npy or .h5 file (or a saved labels .json file).');
             return;
         }
         const modalAlreadyOpen = elements.loadModal && !elements.loadModal.classList.contains('hidden');
@@ -3657,7 +3657,7 @@
         }
 
         const ext = (file.name.split('.').pop() || '').toLowerCase();
-        if (['mat', 'npz', 'h5', 'hdf5', 'hdf'].includes(ext)) {      // binary formats: trials of different durations (formats.js)
+        if (['mat', 'npz', 'npy', 'h5', 'hdf5', 'hdf'].includes(ext)) {      // binary formats: trials of different durations (formats.js)
             try {
                 elements.modalFileName.textContent = 'Reading ' + file.name + '…';
                 const insp = (pendingFileInspection && pendingFileInspection.file === file) ? await pendingFileInspection.promise : null;

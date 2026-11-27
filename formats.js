@@ -1,6 +1,6 @@
 // formats.js - readers and writers of the eye-trace file formats of the web labeler, for trials of DIFFERENT durations.
 //
-// Read:  .mat (MATLAB v5, uncompressed or compressed; v7.3 = HDF5), .npz (numpy), .h5 / .hdf5 (HDF5). CSV stays in app.js.
+// Read:  .mat (MATLAB v5, uncompressed or compressed; v7.3 = HDF5), .npz / .npy (numpy), .h5 / .hdf5 (HDF5). CSV stays in app.js.
 // Write: .mat (v5), .npz, .h5 (the labels, with the positions, in the same layout).
 // No dependency, except HDF5 which needs h5wasm (web/h5wasm.js, loaded on demand by the page; pass the module in Node).
 // Works in the browser (global UnEyeFormats) and in Node >= 18 (module.exports), the same code for both.
@@ -142,7 +142,20 @@
       for (let i = 0; i < count; i++) data.push(dec.decode(u8.subarray(start + i * L, start + (i + 1) * L)).replace(/\0+$/, ''));
     } else throw new Error('Unsupported array type ' + descr + ' (object arrays / pickles cannot be read: save with plain numeric arrays).');
     if (fortran && shape.length === 2) data = transpose(data, shape[0], shape[1], true);
+    else if (fortran && shape.length > 2 && ArrayBuffer.isView(data)) data = fortranToC(data, shape);
     return { shape, data, isBool: descr === '|b1' };
+  }
+
+  // N-D column-major -> row-major
+  function fortranToC(data, shape) {
+    const out = new (data.constructor)(data.length), nd = shape.length, idx = new Array(nd).fill(0), fstride = [1];
+    for (let d = 1; d < nd; d++) fstride.push(fstride[d - 1] * shape[d - 1]);
+    for (let i = 0; i < data.length; i++) {                  // i: C-order position; idx: its multi-index (last axis fastest)
+      let f = 0; for (let d = 0; d < nd; d++) f += idx[d] * fstride[d];
+      out[i] = data[f];
+      for (let d = nd - 1; d >= 0; d--) { if (++idx[d] < shape[d]) break; idx[d] = 0; }
+    }
+    return out;
   }
 
   // 2-D re-ordering: fromF=true: data is column-major (r x c) -> row-major
@@ -153,13 +166,37 @@
     return out;
   }
 
+  // a 3-D array (trials x T x channels, or trials x channels x T) -> a 2-D (trials*T x channels) matrix plus a trial-number vector,
+  // so the column explorer (2-D only) can show it; other arrays are kept as they are
+  function addNpyVar(vars, key, a) {
+    const sh = a.shape;
+    if (sh.length === 3 && ArrayBuffer.isView(a.data) && (sh[2] <= 8 || sh[1] <= 8)) {
+      const n = sh[0], tAxisLast = !(sh[2] <= 8), T = tAxisLast ? sh[2] : sh[1], C = tAxisLast ? sh[1] : sh[2];
+      const out = new Float64Array(n * T * C), trial = new Float64Array(n * T);
+      for (let k = 0; k < n; k++) for (let t = 0; t < T; t++) {
+        trial[k * T + t] = k + 1;
+        for (let c = 0; c < C; c++) out[(k * T + t) * C + c] = tAxisLast ? a.data[(k * C + c) * T + t] : a.data[(k * T + t) * C + c];
+      }
+      vars[key] = { shape: [n * T, C], data: out, isBool: !!a.isBool };
+      vars[key + '_trial'] = { shape: [n * T], data: trial };
+      return;
+    }
+    vars[key] = { shape: a.shape, data: a.data, isBool: !!a.isBool };
+  }
+
   async function readNpz(buf) {
     const files = await readZip(buf), vars = {};
     for (const name of Object.keys(files)) {
       if (!name.endsWith('.npy')) continue;
-      const a = parseNpy(files[name]);
-      vars[name.slice(0, -4)] = { shape: a.shape, data: a.data, isBool: !!a.isBool };
+      addNpyVar(vars, name.slice(0, -4), parseNpy(files[name]));
     }
+    return vars;
+  }
+
+  // a single numpy .npy array: one variable named after the file
+  function readNpy(buf, fileName) {
+    const vars = {}, stem = (fileName || 'array').replace(/^.*[\\/]/, '').replace(/\.npy$/i, '') || 'array';
+    addNpyVar(vars, stem, parseNpy(new Uint8Array(buf)));
     return vars;
   }
 
@@ -761,6 +798,7 @@
     const ext = extOf(name);
     let vars;
     if (ext === 'npz') vars = await readNpz(buf);
+    else if (ext === 'npy') vars = readNpy(buf, name);
     else if (ext === 'mat') {
       try { vars = await readMat5(buf); }
       catch (e) { if (!e.hdf5) throw e; vars = await readH5(buf, typeof h5 === 'function' ? await h5() : h5); }
@@ -773,6 +811,7 @@
   async function readVarsFile(name, buf, h5) {
     const ext = extOf(name), getH5 = async () => (typeof h5 === 'function' ? await h5() : h5);
     if (ext === 'npz') return readNpz(buf);
+    if (ext === 'npy') return readNpy(buf, name);
     if (ext === 'mat') {
       try { return await readMat5(buf); }
       catch (e) { if (!e.hdf5) throw e; return readH5(buf, await getH5(), { all: true }); }
@@ -831,5 +870,5 @@
     return buildH5(vars, { fs }, typeof h5 === 'function' ? await h5() : h5);
   }
 
-  return { readTrialsFile, readVarsFile, readNpz, readMat5, readH5, readZip, parseNpy, inspectVars, listLabelVars, extractLabelsFromVars, trialsFromVars, writeNpzFile, writeMatFile, writeH5File, buildNpz, buildMat5, buildH5, buildZip, crc32, extOf };
+  return { readTrialsFile, readVarsFile, readNpz, readNpy, readMat5, readH5, readZip, parseNpy, inspectVars, listLabelVars, extractLabelsFromVars, trialsFromVars, writeNpzFile, writeMatFile, writeH5File, buildNpz, buildMat5, buildH5, buildZip, crc32, extOf };
 }));
