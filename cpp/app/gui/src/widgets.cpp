@@ -67,10 +67,25 @@ PlotHit draw_traces(const char* id, ImVec2 size, const ITraceView& tr, TimeView&
         if (fo.band && fo.show20 && n > 0) { const int64_t i = n - 1 - fo.first; if (i >= 0 && i < int64_t(fo.f->size()) && (*fo.f)[size_t(i)].valid) { const ForecastSample& f = (*fo.f)[size_t(i)]; const float xe = hit.frame.sx(double(n - 1) / rate + 0.020);        // the newest forecast with its 80 % interval
             for (int ax = 0; ax < 2; ++ax) { const float v = ax == 0 ? f.x20 : f.y20, sc = 1.61f * (ax == 0 ? f.sx20 : f.sy20); dl->AddLine(ImVec2(xe, yy(v + sc)), ImVec2(xe, yy(v - sc)), ax == 0 ? IM_COL32(255, 60, 255, 255) : IM_COL32(255, 230, 50, 255), 2.0f); dl->AddCircleFilled(ImVec2(xe, yy(v)), 3.5f, ax == 0 ? IM_COL32(255, 60, 255, 255) : IM_COL32(255, 230, 50, 255)); } } }
     }
+    if (style.markers) {                                                              // notes of the experimenter
+        for (const auto& m : *style.markers) { if (m.t < view.t0 || m.t > view.t1) continue; const float x = hit.frame.sx(m.t); for (float y = q0.y; y < q1.y; y += 8.0f) dl->AddLine(ImVec2(x, y), ImVec2(x, std::min(q1.y, y + 4.0f)), IM_COL32(255, 225, 90, 220), 1.5f);
+            const ImVec2 ts = ImGui::CalcTextSize(m.label.c_str()); const float lx = std::min(x + 3.0f, q1.x - ts.x - 2.0f); dl->AddRectFilled(ImVec2(lx - 2, q0.y + 16), ImVec2(lx + ts.x + 2, q0.y + 18 + ts.y), IM_COL32(40, 36, 10, 210)); dl->AddText(ImVec2(lx, q0.y + 17), IM_COL32(255, 225, 90, 255), m.label.c_str()); } }
     dl->PopClipRect(); dl->AddText(ImVec2(q1.x - 70, q0.y + 2), IM_COL32(90, 180, 255, 255), "x"); dl->AddText(ImVec2(q1.x - 55, q0.y + 2), IM_COL32(255, 170, 70, 255), "y"); if (style.forecast && style.forecast->f && style.forecast->show20) { dl->AddText(ImVec2(q1.x - 190, q0.y + 2), IM_COL32(255, 60, 255, 255), "x+20ms"); dl->AddText(ImVec2(q1.x - 125, q0.y + 2), IM_COL32(255, 230, 50, 255), "y+20ms"); }
     // cursor
     if (hov) { const ImVec2 m = ImGui::GetIO().MousePos; if (m.x >= q0.x && m.x <= q1.x) { hit.hovered = true; hit.t = hit.frame.tx(m.x); hit.sample = std::max<int64_t>(0, std::min<int64_t>(n - 1, int64_t(hit.t * rate))); dl->AddLine(ImVec2(m.x, q0.y), ImVec2(m.x, q1.y), IM_COL32(255, 255, 255, 90)); hit.clicked = ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragging(ImGuiMouseButton_Left, 6.0f); } }
     return hit;
+}
+
+ImVec4 level_color(Level l) { switch (l) { case Level::Ok: return ImVec4(0.30f, 0.85f, 0.40f, 1); case Level::Check: return ImVec4(1.0f, 0.75f, 0.20f, 1); case Level::Problem: return ImVec4(1.0f, 0.35f, 0.30f, 1); default: return ImVec4(0.62f, 0.62f, 0.66f, 1); } }
+
+bool draw_tile(const char* id, float w, const char* title, const std::string& value, Level level, float value_size) {
+    const float fs = ImGui::GetFontSize(), vs = value_size > 0 ? value_size : fs * 1.45f, pad = 8.0f; const float h = pad * 2 + fs + 4 + vs;
+    const ImVec2 p0 = ImGui::GetCursorScreenPos(); ImGui::InvisibleButton(id, ImVec2(w, h)); const bool hov = ImGui::IsItemHovered(); const ImVec2 p1(p0.x + w, p0.y + h); ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 col = ImGui::ColorConvertFloat4ToU32(level_color(level)); dl->AddRectFilled(p0, p1, IM_COL32(32, 34, 40, 255), 4.0f); dl->AddRectFilled(p0, ImVec2(p0.x + 5, p1.y), col, 4.0f, ImDrawFlags_RoundCornersLeft);
+    dl->PushClipRect(p0, p1, true); dl->AddText(ImVec2(p0.x + pad + 5, p0.y + pad), IM_COL32(170, 172, 182, 255), title);
+    const char* word = level_word(level); if (*word) { const ImVec2 ws = ImGui::CalcTextSize(word); dl->AddText(ImVec2(p1.x - pad - ws.x, p0.y + pad), col, word); }
+    dl->AddText(nullptr, vs, ImVec2(p0.x + pad + 5, p0.y + pad + fs + 4), level == Level::None ? IM_COL32(220, 222, 230, 255) : (level == Level::Ok ? IM_COL32(235, 238, 245, 255) : col), value.c_str()); dl->PopClipRect();
+    return hov;
 }
 
 void draw_gaze_map(const char* id, ImVec2 size, const ITraceView& tr, int64_t i0, int64_t i1, const std::vector<Event>& events) {

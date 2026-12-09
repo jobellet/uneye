@@ -43,7 +43,7 @@ DeviceProfile WizardState::to_profile() const {
 // ---- controller
 UiController::UiController(Settings& s, std::string profile_dir, std::string session_dir) : settings_(s), profile_dir_(std::move(profile_dir)), session_dir_(std::move(session_dir)) {
     if (session_dir_.empty()) { const char* h = std::getenv("HOME"); if (!h) h = std::getenv("USERPROFILE"); session_dir_ = s.get("ui.session_dir", std::string(h ? h : ".") + "/EyeLive"); }
-    mode_ = mode_from_name(s.get("ui.mode", "Record")); last_session_ = s.get("ui.last_session", ""); reload_profiles(); std::string e; const std::string want = s.get("ui.profile", ""); profile_ = builtin_profiles()[0];
+    mode_ = mode_from_name(s.get("ui.mode", "Record")); last_session_ = s.get("ui.last_session", ""); participant_ = s.get("ui.participant", ""); run_ = std::max(1, std::min(int(s.get_number("ui.run", 1)), 999)); reload_profiles(); std::string e; const std::string want = s.get("ui.profile", ""); profile_ = builtin_profiles()[0];
     if (want.empty() || !select_profile(want, &e)) { if (!cache_.empty()) select_profile(cache_[0].key, &e); }
 }
 void UiController::reload_profiles() {
@@ -79,7 +79,7 @@ std::string UiController::next_session_path() const {
 #else
     localtime_r(&t, &tmv);
 #endif
-    std::strftime(b, sizeof b, "%Y%m%d_%H%M%S", &tmv); std::string stem = fs::path(profile_file_name(profile_.name)).stem().string(); const std::string base = (fs::path(session_dir_) / (stem + "_" + b)).string(); std::string path = base + ".eyelive"; std::error_code ec;
+    std::strftime(b, sizeof b, "%Y%m%d_%H%M%S", &tmv); const std::string stem = session_stem(fs::path(profile_file_name(profile_.name)).stem().string(), participant_, participant_.empty() ? 0 : run_, b); const std::string base = (fs::path(session_dir_) / stem).string(); std::string path = base + ".eyelive"; std::error_code ec;
     for (int k = 2; fs::exists(path, ec) && k < 1000; ++k) path = base + "_" + std::to_string(k) + ".eyelive"; return path;     // never overwrites a session
 }
 bool UiController::start(IEngine& engine, std::string* error) {
@@ -88,9 +88,21 @@ bool UiController::start(IEngine& engine, std::string* error) {
     std::error_code ec; fs::create_directories(session_dir_, ec); if (ec) { if (error) *error = "cannot create the session folder " + session_dir_ + ": " + ec.message(); return false; }
     const std::string path = next_session_path(); SessionConfig c = session_config(profile_, path); c.command_line = "eyelive (graphical interface), profile '" + profile_.name + "'";
     engine.set_trigger_rules(rules); if (!engine.start(c, error)) return false;
-    running_ = true; started_ = std::chrono::steady_clock::now(); set_last_session(path); return true;
+    running_ = true; started_ = std::chrono::steady_clock::now(); set_last_session(path); notes_error_.clear(); if (!notes_.open(path, &notes_error_)) {}   // the recording goes on without notes; the error is shown
+    request_tab("Live"); return true;
 }
-void UiController::stop(IEngine& engine) { engine.stop(); running_ = false; }
+void UiController::stop(IEngine& engine) {
+    const bool was = running_; engine.stop(); running_ = false; notes_.close();
+    if (was && !participant_.empty() && engine.trace().size() > 0) set_run(run_ + 1);       // the next recording of this participant is the next run
+}
+bool UiController::add_note(IEngine& engine, const std::string& text, std::string* error) {
+    if (!running_ || !engine.stats().running) { if (error) *error = "notes are taken while a session records"; return false; }
+    const ITraceView& tr = engine.trace(); const int64_t n = tr.size(); const double rate = tr.info().rate_hz > 0 ? tr.info().rate_hz : 1000.0; const int64_t i = n > 0 ? n - 1 : 0;
+    return notes_.add(i, double(i) / rate, n > 0 ? tr.t(i) : 0.0, text, error);
+}
+bool UiController::add_marker(IEngine& engine, std::string* error) {
+    const std::string t = "marker " + std::to_string(notes_.next_marker_number()); if (!add_note(engine, t, error)) return false; notes_.count_marker(); return true;
+}
 double UiController::elapsed_s() const { return running_ ? std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count() : 0.0; }
 Health UiController::health(IEngine& engine) const { return assess_health(engine.stats(), elapsed_s()); }
 

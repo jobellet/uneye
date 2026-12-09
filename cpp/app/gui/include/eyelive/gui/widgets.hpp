@@ -7,6 +7,7 @@
 #include "eyelive/engine.hpp"
 #include "eyelive/trace.hpp"
 #include "eyelive/types.hpp"
+#include "eyelive/gui/session_logic.hpp"
 
 namespace eyelive { namespace gui {
 
@@ -46,10 +47,15 @@ struct ForecastOverlay {                                  // the forecast line: 
     const std::vector<ForecastSample>* f = nullptr; int64_t first = 0;   // f[k] is the forecast of sample first + k
     bool show20 = true, show10 = false, band = true;
 };
-struct PlotStyle { const ForecastOverlay* forecast = nullptr; bool show_speed = true; bool interactive = true; bool pan = true; float speed_fraction = 0.3f; };
+struct PlotMarker { double t = 0; std::string label; };          // a note of the experimenter: a dashed vertical line at time t (seconds of recording) with its text
+struct PlotStyle { const std::vector<PlotMarker>* markers = nullptr; const ForecastOverlay* forecast = nullptr; bool show_speed = true; bool interactive = true; bool pan = true; float speed_fraction = 0.3f; };
 
 // x and y position traces (degrees) with the events as shaded bands, optionally the speed below. `selected` highlights one event of `events` (-1 = none). Wheel = zoom around the cursor, drag = pan (when interactive).
 PlotHit draw_traces(const char* id, ImVec2 size, const ITraceView& tr, TimeView& view, const std::vector<Event>& events, int selected, const PlotStyle& style = PlotStyle());
+// colours of the levels of the recording screen (the word is always written next to the colour)
+ImVec4 level_color(Level l);
+// a status tile: a coloured bar, a small title, a large value, the level word; width w, height from the font. Returns its hovered state (for a tooltip)
+bool draw_tile(const char* id, float w, const char* title, const std::string& value, Level level, float value_size = 0);
 // x against y for samples [i0, i1), the events highlighted
 void draw_gaze_map(const char* id, ImVec2 size, const ITraceView& tr, int64_t i0, int64_t i1, const std::vector<Event>& events);
 // a small line plot of one or two series against their index (loss curves); series are drawn with their own colours and shared y range

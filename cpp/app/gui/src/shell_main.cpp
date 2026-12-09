@@ -1,6 +1,7 @@
 // EyeLive window (task T12): GLFW + OpenGL 3.2 core + Dear ImGui, a tab bar built from tab_registry(), a status bar, render on demand, and an offscreen --shot mode.
 //   eyelive [--mock] [--demo] [--tab <title>] [--mode Record|Review|Analyze|Help|Advanced] [--profile <name>] [--wizard | --no-wizard] [--profiles-dir D] [--session-dir D] [--size WxH] [--shot file.ppm [--frames N]] [--settings file] [--run-seconds S]
-//   --script "5:m:400:300,6:d,7:u,9:k:Delete" (with --shot): simulated input at given frames: m:x:y mouse move (window points), d / u mouse down / up, k:Name key press (Delete, Backspace, A, Z, Escape, S, M, R, 1-4)
+//   --script "5:m:400:300,6:d,7:u,9:k:Delete" (with --shot): simulated input at given frames: m:x:y mouse move (window points), d / u mouse down / up, k:Name key press (Delete, Backspace, Enter, Escape, A-Z, 0-9),
+//            K:Name the same key with Ctrl held, c:text typed characters (no comma)
 //   --mock: synthetic engine; --demo: real engine on a simulated session (60 s recorded as fast as possible, pre-labelled); --run-seconds: exit after S seconds (idle CPU measurement)
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -53,15 +54,15 @@ static bool write_ppm(const std::string& path, int w, int h) {
 struct ScriptStep { int frame; std::string kind; float x = 0, y = 0; std::string key; };
 static std::vector<ScriptStep> parse_script(const std::string& text) {
     std::vector<ScriptStep> v; size_t pos = 0; while (pos < text.size()) { size_t e = text.find(',', pos); if (e == std::string::npos) e = text.size(); std::string tok = text.substr(pos, e - pos); pos = e + 1; ScriptStep st; size_t c = tok.find(':'); if (c == std::string::npos) continue; st.frame = std::atoi(tok.substr(0, c).c_str()); std::string rest = tok.substr(c + 1);
-        if (rest[0] == 'm') { st.kind = "m"; std::sscanf(rest.c_str(), "m:%f:%f", &st.x, &st.y); } else if (rest[0] == 'd') st.kind = "d"; else if (rest[0] == 'u') st.kind = "u"; else if (rest.rfind("k:", 0) == 0) { st.kind = "k"; st.key = rest.substr(2); } else continue; v.push_back(st); }
+        if (rest[0] == 'm') { st.kind = "m"; std::sscanf(rest.c_str(), "m:%f:%f", &st.x, &st.y); } else if (rest[0] == 'd') st.kind = "d"; else if (rest[0] == 'u') st.kind = "u"; else if (rest.rfind("k:", 0) == 0) { st.kind = "k"; st.key = rest.substr(2); } else if (rest.rfind("c:", 0) == 0) { st.kind = "c"; st.key = rest.substr(2); } else if (rest.rfind("K:", 0) == 0) { st.kind = "K"; st.key = rest.substr(2); } else continue; v.push_back(st); }
     return v;
 }
 static ImGuiKey key_from_name(const std::string& k) {
-    if (k == "Delete") return ImGuiKey_Delete; if (k == "Backspace") return ImGuiKey_Backspace; if (k == "Escape") return ImGuiKey_Escape; if (k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z') return ImGuiKey(ImGuiKey_A + (k[0] - 'A')); if (k.size() == 1 && k[0] >= '0' && k[0] <= '9') return ImGuiKey(ImGuiKey_0 + (k[0] - '0')); return ImGuiKey_None;
+    if (k == "Delete") return ImGuiKey_Delete; if (k == "Backspace") return ImGuiKey_Backspace; if (k == "Escape") return ImGuiKey_Escape; if (k == "Enter") return ImGuiKey_Enter; if (k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z') return ImGuiKey(ImGuiKey_A + (k[0] - 'A')); if (k.size() == 1 && k[0] >= '0' && k[0] <= '9') return ImGuiKey(ImGuiKey_0 + (k[0] - '0')); return ImGuiKey_None;
 }
 static void inject(const std::vector<ScriptStep>& script, int frame, ImGuiIO& io) {
-    for (const auto& st : script) { if (st.frame != frame) continue; if (st.kind == "m") io.AddMousePosEvent(st.x, st.y); else if (st.kind == "d") io.AddMouseButtonEvent(0, true); else if (st.kind == "u") io.AddMouseButtonEvent(0, false); else if (st.kind == "k") { const ImGuiKey k = key_from_name(st.key); io.AddKeyEvent(k, true); } }
-    for (const auto& st : script) if (st.frame == frame - 1 && st.kind == "k") io.AddKeyEvent(key_from_name(st.key), false);       // release the key one frame later
+    for (const auto& st : script) { if (st.frame != frame) continue; if (st.kind == "m") io.AddMousePosEvent(st.x, st.y); else if (st.kind == "d") io.AddMouseButtonEvent(0, true); else if (st.kind == "u") io.AddMouseButtonEvent(0, false); else if (st.kind == "k") { const ImGuiKey k = key_from_name(st.key); io.AddKeyEvent(k, true); } else if (st.kind == "K") { io.AddKeyEvent(ImGuiMod_Ctrl, true); io.AddKeyEvent(key_from_name(st.key), true); } else if (st.kind == "c") io.AddInputCharactersUTF8(st.key.c_str()); }
+    for (const auto& st : script) if (st.frame == frame - 1 && (st.kind == "k" || st.kind == "K")) { io.AddKeyEvent(key_from_name(st.key), false); if (st.kind == "K") io.AddKeyEvent(ImGuiMod_Ctrl, false); }       // release the key one frame later
 }
 
 static void draw_status(IEngine& engine, const ImVec2& display) {
@@ -95,7 +96,7 @@ int main(int argc, char** argv) {
     float xs = 1, ys = 1; glfwGetWindowContentScale(win, &xs, &ys); int ww = 0, wh = 0, fbw = 0, fbh = 0; glfwGetWindowSize(win, &ww, &wh); glfwGetFramebufferSize(win, &fbw, &fbh); const bool retina = ww > 0 && fbw > ww;      // macOS: window units are points and ImGui rasterises at the framebuffer scale itself
     const float ui = retina ? 1.0f : std::max(1.0f, xs); ImGuiStyle& style = ImGui::GetStyle(); style.FontSizeBase = 15.0f; style.FontScaleDpi = ui; style.ScaleAllSizes(ui); style.WindowRounding = 0; style.FrameRounding = 3; style.TabRounding = 3; style.ItemSpacing = ImVec2(8, 6);
     ImGui_ImplGlfw_InitForOpenGL(win, true); ImGui_ImplOpenGL3_Init("#version 150");
-    int select_tab = -1; for (size_t i = 0; i < tabs.size(); ++i) if (!args.tab.empty() && args.tab == tabs[i]->title()) select_tab = int(i);
+    int select_tab = -1; for (size_t i = 0; i < tabs.size(); ++i) if ((!args.tab.empty() && args.tab == tabs[i]->title()) || (args.tab.empty() && uic.mode() == gui::Mode::Record && std::strcmp(tabs[i]->title(), "Live") == 0)) select_tab = int(i);
     const std::vector<ScriptStep> script = parse_script(args.script); io.AddFocusEvent(true);
     int frames_drawn = 0, extra_frames = 3, active = 0; auto last_render = Clock::now(); const double cpu0 = cpu_seconds(); const auto wall0 = Clock::now(); const int max_frames = args.shot.empty() ? -1 : args.frames; int frame_counter = 0;
     while (!glfwWindowShouldClose(win)) {
@@ -111,7 +112,10 @@ int main(int argc, char** argv) {
         ImGui::SetNextWindowPos(ImVec2(0, 0)); ImGui::SetNextWindowSize(ImVec2(disp.x, disp.y - status_h));
         ImGui::Begin("EyeLive", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
         bool ask_wizard = false; const bool mode_changed = gui::draw_strip(*engine, uic, strip_error, &ask_wizard); if (ask_wizard) { wiz = gui::WizardState(); wizard_open = true; wizard_open_now = true; }
-        if (mode_changed) { select_tab = -1; for (size_t i = 0; i < tabs.size(); ++i) if (gui::tab_in_mode(uic.mode(), tabs[i]->title())) { select_tab = int(i); break; } frames_drawn = 0; }
+        if (mode_changed) { select_tab = -1; for (size_t i = 0; i < tabs.size(); ++i) if (gui::tab_in_mode(uic.mode(), tabs[i]->title())) { select_tab = int(i); break; }
+            if (uic.mode() == gui::Mode::Record) for (size_t i = 0; i < tabs.size(); ++i) if (std::strcmp(tabs[i]->title(), "Live") == 0) select_tab = int(i);      // Record opens on the Live tab: the screen of a session
+            frames_drawn = 0; }
+        { const std::string want = uic.take_tab_request(); if (!want.empty()) for (size_t i = 0; i < tabs.size(); ++i) if (want == tabs[i]->title()) { if (!gui::tab_in_mode(uic.mode(), want)) uic.set_mode(gui::Mode::Record); select_tab = int(i); frames_drawn = 0; } }
         bool any_visible = false; for (auto& t : tabs) any_visible |= gui::tab_in_mode(uic.mode(), t->title());
         if (!any_visible) ImGui::TextUnformatted("no tabs in this mode"); else if (ImGui::BeginTabBar("tabs")) {
             for (size_t i = 0; i < tabs.size(); ++i) { if (!gui::tab_in_mode(uic.mode(), tabs[i]->title())) continue; ImGuiTabItemFlags fl = 0; if (select_tab == int(i)) { fl |= ImGuiTabItemFlags_SetSelected; if (frames_drawn >= 1) select_tab = -1; }

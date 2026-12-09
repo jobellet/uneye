@@ -1,10 +1,13 @@
 // Logic of the simplified interface (no ImGui here: it is tested without a window). Three jobs: the four-question wizard of the first launch, the modes that group the tabs
-// (Record / Review / Analyze / Help, Advanced shows everything), and the controller behind the big Start / Stop button (profiles, session file naming, trigger rules, health light, checks, export of the last session).
+// (Record / Review / Analyze / Help, Advanced shows everything), and the controller behind the big Start / Stop button (profiles, participant and run, session file naming, notes and markers,
+// trigger rules, health light, checks, export of the last session).
 #pragma once
+#include <algorithm>
 #include <chrono>
 #include <string>
 #include <vector>
 #include "eyelive/engine.hpp"
+#include "eyelive/gui/session_logic.hpp"
 #include "eyelive/gui/settings.hpp"
 #include "eyelive/setup.hpp"
 
@@ -57,9 +60,23 @@ class UiController {
     // modes
     Mode mode() const { return mode_; }
     void set_mode(Mode m);
+    // participant and run: part of the session file name (<profile>_<participant>_run<NN>_<date>_<time>.eyelive); the run goes up by one after each recording
+    const std::string& participant() const { return participant_; }
+    void set_participant(const std::string& p) { participant_ = p; settings_.set("ui.participant", p); }
+    int run() const { return run_; }
+    void set_run(int r) { run_ = std::max(1, std::min(r, 999)); settings_.set("ui.run", std::to_string(run_)); }
     // session
-    bool start(IEngine& engine, std::string* error);
-    void stop(IEngine& engine);
+    bool start(IEngine& engine, std::string* error);           // also opens <session>.notes.tsv (a failure there is reported by notes_error(), it does not stop the recording)
+    void stop(IEngine& engine);                                // closes the notes; the next run number is proposed
+    bool running() const { return running_; }
+    // notes and markers, at the newest sample of the recording
+    bool add_note(IEngine& engine, const std::string& text, std::string* error);
+    bool add_marker(IEngine& engine, std::string* error);     // "marker 1", "marker 2", ...
+    const SessionNotes& notes() const { return notes_; }
+    const std::string& notes_error() const { return notes_error_; }
+    // the shell shows this tab at the next frame (Start shows the Live tab); empty = nothing asked
+    std::string take_tab_request() { std::string t; t.swap(tab_request_); return t; }
+    void request_tab(const std::string& title) { tab_request_ = title; }
     std::string next_session_path() const;
     const std::string& last_session() const { return last_session_; }
     void set_last_session(const std::string& p) { last_session_ = p; settings_.set("ui.last_session", p); }
@@ -75,6 +92,7 @@ class UiController {
     bool save_profile_to(std::string* error) { return eyelive::save_profile(profile_dir_, profile_, error); }
     std::vector<ProfileEntry> cache_;
     Settings& settings_; std::string profile_dir_, session_dir_, last_session_; DeviceProfile profile_; Mode mode_ = Mode::Record; bool running_ = false; std::chrono::steady_clock::time_point started_;
+    std::string participant_; int run_ = 1; SessionNotes notes_; std::string notes_error_, tab_request_;
 };
 
 }}  // namespace eyelive::gui

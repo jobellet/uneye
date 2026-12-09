@@ -40,8 +40,15 @@ add_test(NAME eyelive_gui_test_acquire_text COMMAND eyelive_gui_test_acquire_tex
 set_tests_properties(eyelive_gui_test_acquire_text PROPERTIES LABELS "eyelive;gui")
 
 # logic of the simplified interface (modes, wizard, profiles, start / stop through the controller, export): no window needed
-add_executable(eyelive_gui_test_ui_logic ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_logic.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/ui_logic.cpp)
+add_executable(eyelive_gui_test_ui_logic ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ui_logic.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/ui_logic.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/session_logic.cpp)
 target_include_directories(eyelive_gui_test_ui_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(eyelive_gui_test_ui_logic PRIVATE eyelive_engine eyelive_detect_net eyelive_setup eyelive_export eyelive_recorder)
 add_test(NAME eyelive_gui_test_ui_logic COMMAND eyelive_gui_test_ui_logic ${CMAKE_SOURCE_DIR})
 set_tests_properties(eyelive_gui_test_ui_logic PROPERTIES LABELS "eyelive;gui" TIMEOUT 600)
+
+# recording screen logic: notes file, signal quality of the last seconds, participant / run file names (no window, no engine)
+add_executable(eyelive_gui_test_session_logic ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_session_logic.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/session_logic.cpp)
+target_include_directories(eyelive_gui_test_session_logic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${EYELIVE_INCLUDE})
+target_link_libraries(eyelive_gui_test_session_logic PRIVATE eyelive_contracts)
+add_test(NAME eyelive_gui_test_session_logic COMMAND eyelive_gui_test_session_logic)
+set_tests_properties(eyelive_gui_test_session_logic PROPERTIES LABELS "eyelive;gui")
