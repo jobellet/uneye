@@ -51,8 +51,8 @@ int main(int argc, char** argv) {
         // landing networks found in the models folder
         { const auto m = ui.landing_models(); bool g = false, d = false; for (auto& n : m) { g |= n == "landing_mlp_gazebase.bin"; d |= n == "landing_mlp_drone.bin"; } CHECK(g && d, "landing models listed (%zu)", m.size()); }
         // session names never collide
-        ui.select_profile("Quick_sim", &err); const std::string a = ui.next_session_path(); CHECK(a.find(sdir + "/Quick_sim_") == 0 && a.size() > 20 && a.rfind(".eyelive") == a.size() - 8, "session path: %s", a.c_str()); fs::create_directories(sdir); std::ofstream(a) << "x"; const std::string b = ui.next_session_path(); CHECK(b != a && b.find("_2.eyelive") != std::string::npos, "second path: %s", b.c_str()); fs::remove(a);
-        ui.set_participant("P 07"); ui.set_run(2); { const std::string c = ui.next_session_path(); CHECK(c.find(sdir + "/Quick_sim_P_07_run02_") == 0, "participant and run in the name: %s", c.c_str()); } ui.set_participant(""); ui.set_run(1);
+        ui.select_profile("Quick_sim", &err); const std::string a = ui.next_session_path(); CHECK(a.find((fs::path(sdir) / "Quick_sim_").string()) == 0 && a.size() > 20 && a.rfind(".eyelive") == a.size() - 8, "session path: %s", a.c_str()); fs::create_directories(sdir); std::ofstream(a) << "x"; const std::string b = ui.next_session_path(); CHECK(b != a && b.find("_2.eyelive") != std::string::npos, "second path: %s", b.c_str()); fs::remove(a);
+        ui.set_participant("P 07"); ui.set_run(2); { const std::string c = ui.next_session_path(); CHECK(c.find((fs::path(sdir) / "Quick_sim_P_07_run02_").string()) == 0, "participant and run in the name: %s", c.c_str()); } ui.set_participant(""); ui.set_run(1);
         // refusals before anything starts
         auto eng = make_engine(); DeviceProfile u = e; u.source.kind = "udp"; u.source.port = 70000; ui.set_profile(u); CHECK(!ui.start(*eng, &err) && err.find("port") != std::string::npos && !eng->stats().running, "invalid profile starts nothing: %s", err.c_str());
         DeviceProfile t = e; t.triggers_file = dir + "/missing_rules.txt"; ui.set_profile(t); CHECK(!ui.start(*eng, &err) && err.find("missing_rules.txt") != std::string::npos && !eng->stats().running, "missing rules file: %s", err.c_str());
@@ -76,5 +76,5 @@ int main(int argc, char** argv) {
         // checks
         { bool any = false; for (auto& c : ui.checks()) any |= c.what == "disk space"; CHECK(any, "checks include the disk space"); }
     }
-    fs::remove_all(dir); if (fails == 0) std::printf("ui logic: OK\n"); return fails ? 1 : 0;
+    { std::error_code ec; fs::remove_all(dir, ec); } if (fails == 0) std::printf("ui logic: OK\n"); return fails ? 1 : 0;
 }

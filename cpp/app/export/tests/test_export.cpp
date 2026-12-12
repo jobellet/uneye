@@ -65,5 +65,6 @@ int main(int argc, char** argv) {
       CHECK(js.find("\"sha256\": \"cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0\"") != std::string::npos, "model hash in the journal"); CHECK(js.find("\"note\": \"x\\ny\"") != std::string::npos, "extra escaped");
       const std::string other = make_session(dir + "/o.eyelive", 2001); auto r3 = Recorder::open_readonly(other, &err); const std::string js2 = provenance_json(*r3, pi, 1760000000.0); auto h = [](const std::string& j) { const size_t p = j.find("\"data_sha256\": \""); return j.substr(p + 16, 64); };
       CHECK(h(js) != h(js2) && h(js).size() == 64, "the data hash does not depend on the data"); CHECK(write_provenance(*rec, pi, "", &err) && fs::exists(sp + ".provenance.json"), "write_provenance: %s", err.c_str()); CHECK(!write_provenance(*rec, pi, dir + "/nodir/x.json", &err) && !err.empty(), "unwritable path accepted"); }
-    fs::remove_all(dir); if (fails == 0) std::printf("export: OK\n"); return fails ? 1 : 0;
+    { std::error_code ec; fs::remove_all(dir, ec); }   // sessions are still open: Windows refuses to delete them, and the throwing overload would abort
+    if (fails == 0) std::printf("export: OK\n"); return fails ? 1 : 0;
 }

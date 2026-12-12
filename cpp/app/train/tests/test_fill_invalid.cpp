@@ -69,13 +69,15 @@ int main() {
         std::printf("make_dataset on a trace with a NaN blink: train+val labels fix=%zu sacc=%zu blink=%zu ignore=%zu\n", fix, sacc, blink, ign);
         CHECK(blink > 0, "blink labels lost: no class-2 sample survived make_dataset (the 3-class training collapse)");
         // the velocities of the filled blink windows must not be a flat zero block
+        // look in train and val: std::shuffle (implementation-defined) decides which part holds the blink windows
         bool noisy = false;
-        for (int w = 0; w < ds.train.n && !noisy; ++w)
-            for (int t = 0; t < ds.train.W; ++t)
-                if (ds.train.lab[size_t(w) * ds.train.W + t] == 2) {
-                    const float dx = ds.train.vel[size_t(w) * 2 * ds.train.W + t];
-                    if (std::fabs(dx) > 1e-4) { noisy = true; break; }
-                }
+        for (const train::Windows* part : {&ds.train, &ds.val})
+            for (int w = 0; w < part->n && !noisy; ++w)
+                for (int t = 0; t < part->W; ++t)
+                    if (part->lab[size_t(w) * part->W + t] == 2) {
+                        const float dx = part->vel[size_t(w) * 2 * part->W + t];
+                        if (std::fabs(dx) > 1e-4) { noisy = true; break; }
+                    }
         CHECK(noisy, "the blink windows read as a zero-velocity block (still indistinguishable from fixation)");
     }
 

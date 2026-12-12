@@ -207,7 +207,7 @@ int main(int argc, char** argv) {
         CHECK(e->candidates_at(stamps[0] - 0.100).empty(), "a list is claimed before it existed"); auto at = [&](double t) { const auto c = e->candidates_at(t); return c.empty() ? -1.f : c[0].x; };
         CHECK(at(stamps[0] + 0.100) == 1.f && at(stamps[1] + 0.100) == 2.f && at(stamps[2] + 0.100) == 3.f && at(host() + 5.0) == 3.f, "lists by time: %.0f %.0f %.0f %.0f", double(at(stamps[0] + 0.1)), double(at(stamps[1] + 0.1)), double(at(stamps[2] + 0.1)), double(at(host() + 5.0)));
         const double off = e->stimulus_feed_status().clock_offset_s; CHECK(std::fabs(off - (-kOff)) < 0.05, "clock offset %.4f s, expected %.1f", off, -kOff); CHECK(e->candidates()[0].x == 3.f, "newest list");
-        e->candidates_set(lst(9.f)); CHECK(at(host()) == 9.f && at(stamps[0]) == 9.f, "a static list is valid at all times and replaces the history"); e->stimulus_feed_close(); fs::remove(fp);
+        e->candidates_set(lst(9.f)); CHECK(at(host()) == 9.f && at(stamps[0]) == 9.f, "a static list is valid at all times and replaces the history"); e->stimulus_feed_close(); { std::error_code rm_ec; fs::remove(fp, rm_ec); /* the mailbox is still mapped: Windows refuses, and the throwing overload would abort */ }
     }
     // 8f. landing network from the session configuration (file name looked up in the models folder), and a missing file is reported without stopping the session
     {
@@ -227,7 +227,7 @@ int main(int argc, char** argv) {
         w.set_candidates({{1.f, 2.f, 1.f}, {3.f, 4.f, 2.f}, {-5.f, 6.f, 1.f}}, 15.0); for (int k = 0; k < 400 && e->candidates().size() != 3; ++k) sleep_ms(5); c = e->candidates(); st = e->stimulus_feed_status();
         CHECK(c.size() == 3 && c[1].x == 3.f && st.explicit_candidates, "explicit candidates not used (%zu)", c.size()); w.push_frame(px.data(), 2.0); sleep_ms(100); CHECK(e->candidates().size() == 3, "a new frame replaced the explicit candidates");
         std::printf("stimulus feed: %llu frames, %llu candidate updates, last frame age %.3f s\n", (unsigned long long)st.frames, (unsigned long long)st.candidate_updates, st.last_frame_age_s);
-        e->stimulus_feed_close(); CHECK(!e->stimulus_feed_status().open, "feed still open"); std::string e2; CHECK(!e->stimulus_feed_open(StimulusFeedConfig{(fs::temp_directory_path() / "nothing_here.frames").string()}, &e2) && !e2.empty(), "missing file accepted"); fs::remove(fp);
+        e->stimulus_feed_close(); CHECK(!e->stimulus_feed_status().open, "feed still open"); std::string e2; CHECK(!e->stimulus_feed_open(StimulusFeedConfig{(fs::temp_directory_path() / "nothing_here.frames").string()}, &e2) && !e2.empty(), "missing file accepted"); { std::error_code rm_ec; fs::remove(fp, rm_ec); /* the mailbox is still mapped: Windows refuses, and the throwing overload would abort */ }
     }
     // 9. live labels come from the CHOSEN detector. fast_threshold chosen: an open provisional label whose end follows the newest sample while the saccade happens. hmm_accel chosen: only its own (final) events are listed, 
     //    but the provisional events of the fast detector still reach the triggers (rules anchored on the onset)
