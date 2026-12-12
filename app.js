@@ -95,7 +95,7 @@
         predictingTrialInFlight: false,
         previousPrelabels: null,
         wakeLock: null,
-        initialWeightsMode: 'pretrained',
+        initialWeightsMode: 'scratch',      // training starts from random weights unless the load dialog picks combined.bin or a .bin
         prelabelerMode: 'hmm',      // 'hmm' (label-free HMM, hmm_prelabel.js), 'file' (the machine detection stored in the file: pred_labels, or prob thresholded), 'pretrained', 'custom' or 'none'
 
         // Machine detection read from the file (never labels, never reviewed):
@@ -415,7 +415,7 @@
     // Version of the trainer that produced a saved model. Models saved by earlier versions (random 3-class head:
     // saccades proposed as blinks, test F1 0) are dropped when a session is restored, with the proposals they made.
     const MODEL_VERSION = 2;
-    const APP_BUILD = '2026-11-27a';
+    const APP_BUILD = '2026-12-12a';
 
     function computeRobustSigma(arr, valid) {
         const vals = [];
@@ -3603,7 +3603,7 @@
             if (elements.modalPrevLabelsVar) { elements.modalPrevLabelsVar.innerHTML = ''; elements.modalPrevLabelsVar.classList.add('hidden'); }
             if (elements.localModelRow) elements.localModelRow.classList.add('hidden');
             if (elements.prelabelerModelRow) elements.prelabelerModelRow.classList.add('hidden');
-            if (elements.initialModelSelect) elements.initialModelSelect.value = 'pretrained';
+            if (elements.initialModelSelect) elements.initialModelSelect.value = 'scratch';
             if (elements.prelabelerSelect) elements.prelabelerSelect.value = 'hmm';
             elements.loadModal.classList.remove('hidden');
         }

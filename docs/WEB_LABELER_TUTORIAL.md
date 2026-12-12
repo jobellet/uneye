@@ -35,7 +35,7 @@ The **Load Eye Trace** window shows what was found in the file (here 40 trials o
 | Degrees per unit | 1 if the positions are in degrees; otherwise degrees per pixel (the column explorer can compute it from the screen size) |
 | Visible window in pass 1 (ms) | how much of the trial you see at once (500 ms is a good start) |
 | Labels / predictive probability variable | if the file already holds labels or a network output: use them as pre-labels, or as reviewed labels |
-| Initial model | where training starts: the pretrained network (`combined.bin`, recommended), your own `.bin`, or from scratch |
+| Initial model | where training starts: from scratch (random weights, the default), the pretrained network (`combined.bin`), or your own `.bin` |
 | Proposals | who suggests events in pass 1: the label-free HMM (default, nothing to tune), the pretrained network, your own `.bin`, or none |
 
 Press **Load Trace**.
