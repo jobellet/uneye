@@ -25,6 +25,8 @@ This repository is a **fork of [berenslab/uneye](https://github.com/berenslab/un
 
 **Open <https://jobellet.github.io/uneye/>.** Nothing to install; everything runs in the browser and your data never leave the device.
 
+**Step-by-step tutorial with screenshots** (what each window and button is for, how to label and train): [`docs/WEB_LABELER_TUTORIAL.md`](docs/WEB_LABELER_TUTORIAL.md).
+
 ### Install on a device
 - **iPad / iPhone (Safari)**: open the page, wait for it to finish loading once, then *Share → Add to Home Screen*. It then starts like an app and works **offline**.
 - **Android (Chrome)**: open the page, menu *⋮ → Install app / Add to Home screen*.
